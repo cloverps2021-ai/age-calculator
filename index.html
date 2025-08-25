@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>現在年齡計算小工具（年月日）</title>
+  <style>
+    :root{
+      --bg:#f8fafc; --card:#ffffff; --muted:#64748b; --text:#0f172a;
+      --primary:#0ea5e9; --primary-600:#0284c7; --ring:#7dd3fc;
+      --border:#e2e8f0;
+    }
+    html,body{height:100%;}
+    body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,'Noto Sans',sans-serif;
+      background:var(--bg); color:var(--text);}
+    .container{max-width:720px;margin:0 auto;padding:24px;display:flex;align-items:center;justify-content:center;min-height:100vh;}
+    .wrap{width:100%;}
+    h1{margin:0;font-weight:700;letter-spacing:-0.02em;}
+    .subtitle{color:var(--muted);font-size:14px;margin-top:8px}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:16px;box-shadow:0 10px 18px rgba(2,8,23,0.04);
+      padding:20px;}
+    label{font-size:14px;font-weight:600;color:#0f172a}
+    input[type='date']{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:12px;
+      outline: none; font-size:16px; transition: box-shadow .2s,border-color .2s;}
+    input[type='date']:focus{border-color:var(--primary); box-shadow:0 0 0 3px rgba(14,165,233,.25)}
+    .row{display:flex; gap:12px; align-items:center; margin-top:8px}
+    .btn{border:1px solid var(--border); background:#fff; padding:10px 14px; border-radius:12px; cursor:pointer;
+      transition: transform .05s ease, background .2s ease}
+    .btn:hover{background:#f1f5f9}
+    .btn:active{transform:scale(.99)}
+    .btn-primary{background:var(--primary); border-color:var(--primary); color:#fff; box-shadow:0 8px 14px rgba(14,165,233,.25)}
+    .btn-primary:hover{background:var(--primary-600)}
+    .grid{display:grid; gap:12px; margin-top:16px}
+    .pill{background:#f1f5f9; border-radius:12px; padding:12px 14px}
+    .pill .label{font-size:13px; color:var(--muted)}
+    .pill .value{font-size:20px; font-weight:700; margin-top:4px}
+    .error{color:#dc2626; font-size:14px; margin-top:10px}
+    .hint{font-size:12px; color:var(--muted); margin-top:12px; line-height:1.6}
+    .footer{font-size:11px; color:#94a3b8; margin-top:16px}
+    @media (min-width: 640px){
+      .container{padding:40px}
+      .card{padding:24px}
+      h1{font-size:28px}
+      .subtitle{font-size:15px}
+      .pill .value{font-size:22px}
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="wrap">
+      <div style="text-align:center; margin-bottom:20px">
+        <h1>現在年齡計算小工具（年月日）</h1>
+        <p class="subtitle">輸入生日，立即計算今天的年齡</p>
+      </div>
+      <div class="card">
+        <label for="birth">生日</label>
+        <div class="row">
+          <input id="birth" type="date" />
+          <button id="refresh" class="btn" type="button">立即更新</button>
+        </div>
+        <div id="error" class="error" style="display:none"></div>
+        <div id="results" style="display:none">
+          <div class="grid">
+            <div class="pill">
+              <div class="label">年齡</div>
+              <div class="value" id="ageValue">—</div>
+            </div>
+            <div class="pill">
+              <div class="label">已活天數</div>
+              <div class="value" id="daysValue">—</div>
+            </div>
+            <div class="pill">
+              <div class="label">下次生日倒數</div>
+              <div class="value" id="nextValue">—</div>
+            </div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <button id="copyBtn" class="btn btn-primary" type="button">複製結果</button>
+            <button id="clearBtn" class="btn" type="button">清除</button>
+          </div>
+        </div>
+        <div id="hint" class="hint">小提醒：本工具以本地時區計算，僅比較「日期」而非精準到時分秒。</div>
+        <div class="footer" id="todayText"></div>
+      </div>
+    </div>
+  </div>
+  <script>
+    function atLocalMidnight(d){ return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+    function daysInMonth(year, month){ return new Date(year, month + 1, 0).getDate(); }
+    function daysBetween(a, b){
+      const A = atLocalMidnight(a), B = atLocalMidnight(b);
+      return Math.floor((B - A) / 86400000);
+    }
+    function diffYMD(birth, now){
+      const b = atLocalMidnight(birth);
+      const n = atLocalMidnight(now);
+      if (n < b) return null;
+      let years = n.getFullYear() - b.getFullYear();
+      let months = n.getMonth() - b.getMonth();
+      let days = n.getDate() - b.getDate();
+      if (days < 0){
+        months -= 1;
+        const prevMonth = (n.getMonth() - 1 + 12) % 12;
+        const prevMonthYear = prevMonth === 11 ? n.getFullYear() - 1 : n.getFullYear();
+        days += daysInMonth(prevMonthYear, prevMonth);
+      }
+      if (months < 0){
+        years -= 1;
+        months += 12;
+      }
+      return {years, months, days};
+    }
+    function fmt(n){ return new Intl.NumberFormat('zh-TW').format(n); }
+    const birthEl = document.getElementById('birth');
+    const refreshEl = document.getElementById('refresh');
+    const errorEl = document.getElementById('error');
+    const resultsEl = document.getElementById('results');
+    const ageValueEl = document.getElementById('ageValue');
+    const daysValueEl = document.getElementById('daysValue');
+    const nextValueEl = document.getElementById('nextValue');
+    const copyBtn = document.getElementById('copyBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const todayText = document.getElementById('todayText');
+    function setTodayText(){
+      const today = new Date();
+      const y = today.getFullYear();
+      const m = String(today.getMonth()+1).padStart(2,'0');
+      const d = String(today.getDate()).padStart(2,'0');
+      todayText.textContent = `今天：${y}-${m}-${d}`;
+      birthEl.max = `${y}-${m}-${d}`;
+    }
+    function compute(){
+      const v = birthEl.value;
+      setTodayText();
+      if (!v){
+        errorEl.style.display='none';
+        resultsEl.style.display='none';
+        return;
+      }
+      const [y,m,d] = v.split('-').map(Number);
+      const birth = new Date(y, m-1, d);
+      const now = new Date();
+      if (!(y && m && d) || isNaN(birth.getTime())){
+        errorEl.textContent = '請輸入正確的日期格式。';
+        errorEl.style.display='block';
+        resultsEl.style.display='none';
+        return;
+      }
+      if (atLocalMidnight(birth) > atLocalMidnight(now)){
+        errorEl.textContent = '生日不能晚於今天喔！';
+        errorEl.style.display='block';
+        resultsEl.style.display='none';
+        return;
+      }
+      errorEl.style.display='none';
+      const diff = diffYMD(birth, now);
+      const livedDays = daysBetween(birth, now);
+      const yearNow = now.getFullYear();
+      const next = new Date(yearNow, birth.getMonth(), birth.getDate());
+      const nextBirthday = atLocalMidnight(next >= atLocalMidnight(now) ? next : new Date(yearNow + 1, birth.getMonth(), birth.getDate()));
+      const untilNext = daysBetween(atLocalMidnight(now), nextBirthday);
+      ageValueEl.textContent = `${diff.years} 歲 ${diff.months} 個月 ${diff.days} 天`;
+      daysValueEl.textContent = `${fmt(livedDays)} 天`;
+      const y2 = nextBirthday.getFullYear();
+      const m2 = String(nextBirthday.getMonth()+1).padStart(2,'0');
+      const d2 = String(nextBirthday.getDate()).padStart(2,'0');
+      nextValueEl.textContent = `還有 ${untilNext} 天（${y2}-${m2}-${d2}）`;
+      resultsEl.style.display='block';
+    }
+    function copyResult(){
+      if (resultsEl.style.display === 'none') return;
+      const text = [
+        `年齡：${ageValueEl.textContent}`,
+        `已活天數：${daysValueEl.textContent}`,
+        `下次生日倒數：${nextValueEl.textContent}`
+      ].join('\\n');
+      navigator.clipboard.writeText(text).then(()=>{
+        alert('已複製到剪貼簿！');
+      }).catch(()=>{
+        alert('無法複製，請手動選取文字。');
+      });
+    }
+    function clearAll(){
+      birthEl.value = '';
+      resultsEl.style.display='none';
+      errorEl.style.display='none';
+    }
+    refreshEl.addEventListener('click', compute);
+    birthEl.addEventListener('change', compute);
+    copyBtn.addEventListener('click', copyResult);
+    clearBtn.addEventListener('click', clearAll);
+    // 初始
+    setTodayText();
+  </script>
+</body>
+</html>
